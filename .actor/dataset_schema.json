@@ -1,0 +1,38 @@
+{
+  "actorSpecification": 1,
+  "fields": {},
+  "views": {
+    "outliers": {
+      "title": "Ranked YouTube Outlier Videos & Hook Formulas",
+      "transformation": {
+        "fields": [
+          "query",
+          "outlierTier",
+          "outlierMultiplier",
+          "viewsPerDay",
+          "viewCount",
+          "publishedText",
+          "title",
+          "hookTriggers",
+          "reusableTemplate",
+          "url"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "query": { "label": "Niche Query", "format": "text" },
+          "outlierTier": { "label": "Outlier Tier", "format": "text" },
+          "outlierMultiplier": { "label": "Outlier Multiplier (x)", "format": "number" },
+          "viewsPerDay": { "label": "Views / Day", "format": "number" },
+          "viewCount": { "label": "Total Views", "format": "number" },
+          "publishedText": { "label": "Age", "format": "text" },
+          "title": { "label": "Video Title", "format": "text" },
+          "hookTriggers": { "label": "Detected Hook Triggers", "format": "array" },
+          "reusableTemplate": { "label": "Adaptable Title Formula", "format": "text" },
+          "url": { "label": "Video URL", "format": "link" }
+        }
+      }
+    }
+  }
+}

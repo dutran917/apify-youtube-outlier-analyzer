@@ -1,0 +1,17 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Ranked YouTube Outlier Videos & Hook Formulas Output",
+  "description": "Ranked YouTube search contenders scored by views-per-day outlier multiplier and deconstructed into reusable title templates.",
+  "properties": {
+    "outliers": {
+      "type": "string",
+      "title": "Ranked Outliers Table",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=outliers"
+    },
+    "results": {
+      "type": "string",
+      "title": "Full Outlier Dataset JSON",
+      "template": "{{links.apiDefaultDatasetUrl}}/items"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "youtube-outlier-hook-analyzer",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "YouTube Outlier Video, Viral Velocity & Title Formula Analyzer for Apify Store & MCP Content Agents",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node src/main.js"
+  },
+  "dependencies": {
+    "apify": "^3.3.2"
+  }
+}

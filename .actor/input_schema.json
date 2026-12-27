@@ -1,0 +1,29 @@
+{
+  "title": "YouTube Outlier Video & Viral Velocity Analyzer Input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "queries": {
+      "title": "Niche Keywords or Competitor Topics",
+      "type": "array",
+      "description": "Search queries or YouTube niche keywords to scan for breakout outlier videos.",
+      "editor": "stringList",
+      "prefill": ["ai voiceover youtube automation", "saas landing page conversion"]
+    },
+    "maxVideosPerQuery": {
+      "title": "Max Videos Analyzed per Query",
+      "type": "integer",
+      "description": "Maximum number of top videos to score and rank by views-per-day outlier multiplier.",
+      "default": 15,
+      "minimum": 5,
+      "maximum": 40
+    },
+    "onlyOutliers": {
+      "title": "Return Only Outliers (>= 1.5x Median Velocity)",
+      "type": "boolean",
+      "description": "When true, outputs only videos outperforming the niche median daily view velocity by at least 1.5x.",
+      "default": false
+    }
+  },
+  "required": ["queries"]
+}
