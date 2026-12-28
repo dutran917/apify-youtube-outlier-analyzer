@@ -1,4 +1,21 @@
 import { Actor } from 'apify';
+import { gotScraping } from 'got-scraping';
+
+const YT_CONSENT_COOKIE =
+  'CONSENT=YES+cb.20230531-04-p0.en+FX+908; SOCS=CAISNQgDEitib3FfaWRlbnRpdHlmcm9udGVuZHVpc2VydmVyXzIwMjMwODI5LjA3X3AxGgJlbiACGgYIgJnSpwY';
+
+let cachedProxyConfig = undefined;
+async function getProxyUrl() {
+  try {
+    if (cachedProxyConfig === undefined) {
+      cachedProxyConfig = (await Actor.createProxyConfiguration()) || null;
+    }
+    return cachedProxyConfig ? await cachedProxyConfig.newUrl() : undefined;
+  } catch {
+    cachedProxyConfig = null;
+    return undefined;
+  }
+}
 
 async function safeCharge(eventName, count = 1) {
   if (!count || count <= 0) return;
@@ -82,23 +99,7 @@ function walkVideoRenderers(obj, out = []) {
   return out;
 }
 
-async function fetchYoutubeSearchVideos(query, maxItems) {
-  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&hl=en&gl=US`;
-  const res = await fetch(url, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      'Accept-Language': 'en-US,en;q=0.9',
-    },
-    signal: AbortSignal.timeout(12000),
-  });
-  if (!res.ok) throw new Error(`YouTube HTTP ${res.status}`);
-  const html = await res.text();
-  const match = html.match(/var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
-  if (!match) return [];
-
-  const data = JSON.parse(match[1]);
-  const renderers = walkVideoRenderers(data);
+function parseRenderersToVideos(renderers, maxItems) {
   const parsed = [];
   const seenIds = new Set();
 
@@ -139,6 +140,85 @@ async function fetchYoutubeSearchVideos(query, maxItems) {
     if (parsed.length >= maxItems) break;
   }
   return parsed;
+}
+
+async function fetchViaInnerTubeApi(query, maxItems, proxyUrl) {
+  const res = await gotScraping({
+    url: 'https://www.youtube.com/youtubei/v1/search?prettyPrint=false',
+    method: 'POST',
+    proxyUrl,
+    timeout: { request: 14000 },
+    throwHttpErrors: false,
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': 'en-US,en;q=0.9',
+      Cookie: YT_CONSENT_COOKIE,
+      Origin: 'https://www.youtube.com',
+      Referer: 'https://www.youtube.com/',
+    },
+    body: JSON.stringify({
+      context: {
+        client: {
+          clientName: 'WEB',
+          clientVersion: '2.20260115.01.00',
+          hl: 'en',
+          gl: 'US',
+        },
+      },
+      query,
+    }),
+  });
+  if (res.statusCode < 200 || res.statusCode >= 400) return [];
+  const data = JSON.parse(String(res.body || '{}'));
+  return parseRenderersToVideos(walkVideoRenderers(data), maxItems);
+}
+
+async function fetchYoutubeSearchVideos(query, maxItems) {
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&hl=en&gl=US`;
+
+  // Tier 1: Direct InnerTube JSON API (resilient against EU consent HTML splash & fast on datacenter IPs)
+  try {
+    const innerDirect = await fetchViaInnerTubeApi(query, maxItems, undefined);
+    if (innerDirect.length > 0) return innerDirect;
+  } catch {}
+
+  // Tier 2: Chrome TLS HTML Search with EU SOCS/CONSENT bypass cookies
+  for (const useProxy of [false, true]) {
+    try {
+      const proxyUrl = useProxy ? await getProxyUrl() : undefined;
+      if (useProxy && !proxyUrl) break;
+
+      if (useProxy) {
+        const innerProxied = await fetchViaInnerTubeApi(query, maxItems, proxyUrl);
+        if (innerProxied.length > 0) return innerProxied;
+      }
+
+      const res = await gotScraping({
+        url,
+        proxyUrl,
+        timeout: { request: 14000 },
+        throwHttpErrors: false,
+        headers: {
+          'Accept-Language': 'en-US,en;q=0.9',
+          Cookie: YT_CONSENT_COOKIE,
+        },
+        headerGeneratorOptions: {
+          browsers: [{ name: 'chrome', minVersion: 128 }],
+          devices: ['desktop'],
+          operatingSystems: ['macos', 'windows'],
+        },
+      });
+      if (res.statusCode >= 200 && res.statusCode < 400) {
+        const html = String(res.body || '');
+        const match = html.match(/var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+        if (match) {
+          const parsed = parseRenderersToVideos(walkVideoRenderers(JSON.parse(match[1])), maxItems);
+          if (parsed.length > 0) return parsed;
+        }
+      }
+    } catch {}
+  }
+  return [];
 }
 
 function median(nums) {
