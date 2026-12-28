@@ -5,12 +5,17 @@ const YT_CONSENT_COOKIE =
   'CONSENT=YES+cb.20230531-04-p0.en+FX+908; SOCS=CAISNQgDEitib3FfaWRlbnRpdHlmcm9udGVuZHVpc2VydmVyXzIwMjMwODI5LjA3X3AxGgJlbiACGgYIgJnSpwY';
 
 let cachedProxyConfig = undefined;
-async function getProxyUrl() {
+async function getDatacenterProxyUrl() {
   try {
     if (cachedProxyConfig === undefined) {
+      // Strictly default Datacenter pool ONLY — never pass RESIDENTIAL ($8/GB) or GOOGLE_SERP
       cachedProxyConfig = (await Actor.createProxyConfiguration()) || null;
     }
-    return cachedProxyConfig ? await cachedProxyConfig.newUrl() : undefined;
+    if (!cachedProxyConfig) return undefined;
+    const url = await cachedProxyConfig.newUrl();
+    // Hard cost-guard: block per-GB Residential / SERP proxy credentials even if injected externally
+    if (/RESIDENTIAL|GOOGLE_SERP/i.test(String(url || ''))) return undefined;
+    return url;
   } catch {
     cachedProxyConfig = null;
     return undefined;
@@ -40,16 +45,19 @@ function parseViewsText(txt) {
 
 function parseAgeDays(publishedText) {
   const s = String(publishedText || '').toLowerCase();
-  const m = s.match(/(\d+)\s*(years?|yrs?|y|months?|mos?|mo|weeks?|wks?|w|days?|d|hours?|hrs?|h)\b/);
-  if (!m) return 30;
+  const m = s.match(/(\d+)\s*(years?|yrs?|y|months?|mos?|mo|weeks?|wks?|w|days?|d|hours?|hrs?|h|minutes?|mins?)\b/);
+  if (!m) return { rawAgeDays: 30, effectiveAgeDays: 30 };
   const val = Number(m[1] || 1);
   const unit = m[2];
-  if (unit.startsWith('h')) return Math.max(0.25, val / 24);
-  if (unit.startsWith('d')) return Math.max(1, val);
-  if (unit.startsWith('w')) return val * 7;
-  if (unit.startsWith('m')) return val * 30;
-  if (unit.startsWith('y')) return val * 365;
-  return 30;
+  let raw = 30;
+  if (unit.startsWith('min')) raw = Math.max(0.02, val / 1440);
+  else if (unit.startsWith('h')) raw = Math.max(0.05, val / 24);
+  else if (unit.startsWith('d')) raw = Math.max(1, val);
+  else if (unit.startsWith('w')) raw = val * 7;
+  else if (unit.startsWith('m')) raw = val * 30;
+  else if (unit.startsWith('y')) raw = val * 365;
+  // Minimum 1.0-day denominator floor prevents 2-hour subscriber bursts from producing fake 80x extrapolations
+  return { rawAgeDays: raw, effectiveAgeDays: Math.max(1.0, raw) };
 }
 
 function parseDurationSeconds(durTxt) {
@@ -118,9 +126,11 @@ function parseRenderersToVideos(renderers, maxItems) {
     if (!title || viewCount <= 0) continue;
 
     seenIds.add(vid);
-    const ageDays = parseAgeDays(pubTxt);
+    const { rawAgeDays, effectiveAgeDays } = parseAgeDays(pubTxt);
     const durationSec = parseDurationSeconds(durTxt);
-    const viewsPerDay = Math.round(viewCount / ageDays);
+    if (durationSec <= 0) continue; // skip live streams / premieres with no duration
+    const isShort = durationSec <= 61 || /#shorts\b/i.test(title);
+    const viewsPerDay = Math.round(viewCount / effectiveAgeDays);
 
     parsed.push({
       videoId: vid,
@@ -128,14 +138,15 @@ function parseRenderersToVideos(renderers, maxItems) {
       channelName,
       viewCount,
       publishedText: pubTxt || 'recent',
-      estimatedAgeDays: Number(ageDays.toFixed(2)),
+      estimatedAgeDays: Number(rawAgeDays.toFixed(2)),
       viewsPerDay,
       durationText: durTxt || '0:00',
       durationSeconds: durationSec,
-      isShort: durationSec > 0 && durationSec <= 61,
+      isShort,
+      videoFormat: isShort ? 'shorts' : 'longform',
       descriptionSnippet: descSnippet,
       thumbnailUrl: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-      url: durationSec > 0 && durationSec <= 61 ? `https://www.youtube.com/shorts/${vid}` : `https://www.youtube.com/watch?v=${vid}`,
+      url: isShort ? `https://www.youtube.com/shorts/${vid}` : `https://www.youtube.com/watch?v=${vid}`,
     });
     if (parsed.length >= maxItems) break;
   }
@@ -147,7 +158,8 @@ async function fetchViaInnerTubeApi(query, maxItems, proxyUrl) {
     url: 'https://www.youtube.com/youtubei/v1/search?prettyPrint=false',
     method: 'POST',
     proxyUrl,
-    timeout: { request: 14000 },
+    timeout: { request: 9000 },
+    retry: { limit: 0 },
     throwHttpErrors: false,
     headers: {
       'Content-Type': 'application/json',
@@ -182,10 +194,10 @@ async function fetchYoutubeSearchVideos(query, maxItems) {
     if (innerDirect.length > 0) return innerDirect;
   } catch {}
 
-  // Tier 2: Chrome TLS HTML Search with EU SOCS/CONSENT bypass cookies
+  // Tier 2: Chrome TLS HTML Search with EU SOCS/CONSENT bypass cookies (strictly Datacenter proxy max 1 retry)
   for (const useProxy of [false, true]) {
     try {
-      const proxyUrl = useProxy ? await getProxyUrl() : undefined;
+      const proxyUrl = useProxy ? await getDatacenterProxyUrl() : undefined;
       if (useProxy && !proxyUrl) break;
 
       if (useProxy) {
@@ -196,7 +208,8 @@ async function fetchYoutubeSearchVideos(query, maxItems) {
       const res = await gotScraping({
         url,
         proxyUrl,
-        timeout: { request: 14000 },
+        timeout: { request: 9000 },
+        retry: { limit: 0 },
         throwHttpErrors: false,
         headers: {
           'Accept-Language': 'en-US,en;q=0.9',
@@ -238,22 +251,40 @@ try {
       : ['ai voiceover youtube automation'];
   const maxVideosPerQuery = Math.min(40, Math.max(5, Number(input.maxVideosPerQuery || 15)));
   const onlyOutliers = Boolean(input.onlyOutliers);
+  const videoFormat = ['longform', 'shorts', 'all'].includes(String(input.videoFormat || '').toLowerCase())
+    ? String(input.videoFormat).toLowerCase()
+    : 'longform';
 
   for (const rawQuery of queries) {
     const q = String(rawQuery || '').trim();
     if (!q) continue;
-    console.log(`Analyzing YouTube Outlier Velocity for "${q}" (max=${maxVideosPerQuery})...`);
+    console.log(`Analyzing YouTube Outlier Velocity for "${q}" (format=${videoFormat}, max=${maxVideosPerQuery})...`);
 
-    const videos = await fetchYoutubeSearchVideos(q, maxVideosPerQuery);
-    if (videos.length === 0) {
-      console.warn(`No public video metrics returned for "${q}" — skipping billing.`);
+    // Fetch a 35-video pool first so format-specific median baseline (20-30 videos) is statistically robust
+    const rawPool = await fetchYoutubeSearchVideos(q, Math.max(35, maxVideosPerQuery));
+    const filteredByFormat = rawPool.filter((v) => {
+      if (videoFormat === 'longform') return !v.isShort;
+      if (videoFormat === 'shorts') return v.isShort;
+      return true;
+    });
+
+    if (filteredByFormat.length === 0) {
+      console.warn(`No matching ${videoFormat} videos returned for "${q}" — skipping billing.`);
       continue;
     }
 
-    const medVelocity = Math.max(1, median(videos.map((v) => v.viewsPerDay)));
+    // Separate format-specific median baselines so Shorts NEVER distort Long-Form outlier multipliers!
+    const longPool = filteredByFormat.filter((v) => !v.isShort);
+    const shortPool = filteredByFormat.filter((v) => v.isShort);
+    const longMed = Math.max(1, median(longPool.map((v) => v.viewsPerDay)));
+    const shortMed = Math.max(1, median(shortPool.map((v) => v.viewsPerDay)));
+
+    const videos = filteredByFormat.slice(0, maxVideosPerQuery);
     const enriched = videos
       .map((v) => {
-        const mult = Number((v.viewsPerDay / medVelocity).toFixed(2));
+        const formatMedian = v.isShort ? shortMed : longMed;
+        const baselineSampleSize = v.isShort ? shortPool.length : longPool.length;
+        const mult = Number((v.viewsPerDay / formatMedian).toFixed(2));
         let tier = 'Baseline';
         if (mult >= 5.0) tier = 'Mega Outlier (5x+)';
         else if (mult >= 2.2) tier = 'Strong Outlier (2.2x+)';
@@ -263,7 +294,8 @@ try {
           query: q,
           outlierTier: tier,
           outlierMultiplier: mult,
-          nicheMedianViewsPerDay: Math.round(medVelocity),
+          nicheMedianViewsPerDay: Math.round(formatMedian),
+          baselineSampleSize,
           ...v,
           titleLengthChars: v.title.length,
           hookTriggers: triggers,

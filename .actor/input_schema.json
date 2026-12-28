@@ -10,6 +10,19 @@
       "editor": "stringList",
       "prefill": ["ai voiceover youtube automation", "saas landing page conversion"]
     },
+    "videoFormat": {
+      "title": "Video Format Filter (Separate Long-Form vs Shorts Baselines)",
+      "type": "string",
+      "description": "Prevents viral Shorts from distorting Long-Form median baselines. Choose 'longform' (> 61s) for traditional YouTube videos, 'shorts' (<= 61s) for Shorts, or 'all' (calculates separate format-specific medians).",
+      "editor": "select",
+      "default": "longform",
+      "enum": ["longform", "shorts", "all"],
+      "enumTitles": [
+        "Long-Form Videos Only (> 61s — Recommended)",
+        "YouTube Shorts Only (<= 61s)",
+        "All Formats (Separate Long-Form & Shorts Medians)"
+      ]
+    },
     "maxVideosPerQuery": {
       "title": "Max Videos Analyzed per Query",
       "type": "integer",
