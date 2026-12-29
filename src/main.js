@@ -107,6 +107,30 @@ function walkVideoRenderers(obj, out = []) {
   return out;
 }
 
+function detectIsYoutubeShort(vr, durationSec, title) {
+  const nav = vr?.navigationEndpoint || {};
+  const webCmd = nav?.commandMetadata?.webCommandMetadata || {};
+  // Direct InnerTube JSON payload signals (catches 62s-180s 3-minute YouTube Shorts!)
+  if (nav.reelWatchEndpoint) return true;
+  if (webCmd.webPageType === 'WEB_PAGE_TYPE_SHORTS') return true;
+  if (typeof webCmd.url === 'string' && webCmd.url.includes('/shorts/')) return true;
+  if (
+    Array.isArray(vr?.thumbnailOverlays) &&
+    vr.thumbnailOverlays.some((ov) => ov?.thumbnailOverlayTimeStatusRenderer?.style === 'SHORTS')
+  ) {
+    return true;
+  }
+  if (
+    Array.isArray(vr?.badges) &&
+    vr.badges.some((b) => /shorts/i.test(String(b?.metadataBadgeRenderer?.label || '')))
+  ) {
+    return true;
+  }
+  if (durationSec > 0 && durationSec <= 61) return true;
+  if (durationSec <= 185 && /#shorts\b/i.test(String(title || ''))) return true;
+  return false;
+}
+
 function parseRenderersToVideos(renderers, maxItems) {
   const parsed = [];
   const seenIds = new Set();
@@ -128,8 +152,8 @@ function parseRenderersToVideos(renderers, maxItems) {
     seenIds.add(vid);
     const { rawAgeDays, effectiveAgeDays } = parseAgeDays(pubTxt);
     const durationSec = parseDurationSeconds(durTxt);
-    if (durationSec <= 0) continue; // skip live streams / premieres with no duration
-    const isShort = durationSec <= 61 || /#shorts\b/i.test(title);
+    const isShort = detectIsYoutubeShort(vr, durationSec, title);
+    if (durationSec <= 0 && !isShort) continue; // skip live streams / premieres with no duration
     const viewsPerDay = Math.round(viewCount / effectiveAgeDays);
 
     parsed.push({
