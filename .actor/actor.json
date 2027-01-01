@@ -1,9 +1,9 @@
 {
   "actorSpecification": 1,
-  "name": "youtube-outlier-hook-analyzer",
-  "title": "YouTube Outlier Video, Viral Velocity & Title Formula Analyzer",
-  "description": "Find breakout YouTube outlier videos (3x-20x niche views-per-day velocity) for any keyword without a YouTube API key. Extracts views/day velocity, outlier multiplier, title hook patterns, and ready-to-use viral title templates.",
-  "version": "1.0",
+  "name": "apify-youtube-outlier-analyzer",
+  "title": "YouTube Outliers",
+  "description": "Find breakout YouTube outlier videos (niche median + per-channel recent 20-video baseline + small-channel breakouts) without a YouTube API key. Filters 3-minute Shorts and extracts viral hook templates.",
+  "version": "1.2",
   "buildTag": "latest",
   "dockerfile": "../Dockerfile",
   "readme": "../README.md",

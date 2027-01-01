@@ -1,41 +1,48 @@
 {
-  "title": "YouTube Outlier Video & Viral Velocity Analyzer Input",
+  "title": "YouTube Outlier & Small-Channel Breakout Finder Input",
   "type": "object",
   "schemaVersion": 1,
   "properties": {
     "queries": {
       "title": "Niche Keywords or Competitor Topics",
       "type": "array",
-      "description": "Search queries or YouTube niche keywords to scan for breakout outlier videos.",
+      "description": "1-click sample run below costs < $0.05 (under 1% of your free $5 Apify credit) and finishes in ~5 seconds — just click Start to test! Enter 1 or more YouTube niche keywords.",
       "editor": "stringList",
-      "prefill": ["ai voiceover youtube automation", "saas landing page conversion"]
+      "default": ["n8n workflow tutorial"],
+      "prefill": ["n8n workflow tutorial"]
     },
     "videoFormat": {
-      "title": "Video Format Filter (Separate Long-Form vs Shorts Baselines)",
+      "title": "Video Format Filter (InnerTube Shorts Exclusion)",
       "type": "string",
-      "description": "Prevents viral Shorts from distorting Long-Form median baselines. Choose 'longform' (> 61s) for traditional YouTube videos, 'shorts' (<= 61s) for Shorts, or 'all' (calculates separate format-specific medians).",
+      "description": "Inspects InnerTube reelWatchEndpoint & SHORTS badges directly so 3-minute Shorts (up to 180s) never distort Long-Form median baselines.",
       "editor": "select",
       "default": "longform",
       "enum": ["longform", "shorts", "all"],
       "enumTitles": [
-        "Long-Form Videos Only (> 61s — Recommended)",
-        "YouTube Shorts Only (<= 61s)",
+        "Long-Form Videos Only (Excludes 3-Min Shorts — Recommended)",
+        "YouTube Shorts Only",
         "All Formats (Separate Long-Form & Shorts Medians)"
       ]
+    },
+    "includeChannelBaseline": {
+      "title": "Include Per-Channel Median & Small-Channel Breakout Score",
+      "type": "boolean",
+      "description": "Fetches each top contender channel's own recent 20-video median velocity & subscriber count to compute channelOutlierMultiplier, viewsToSubscribersRatio, and isSmallChannelBreakout.",
+      "default": true
     },
     "maxVideosPerQuery": {
       "title": "Max Videos Analyzed per Query",
       "type": "integer",
-      "description": "Maximum number of top videos to score and rank by views-per-day outlier multiplier.",
-      "default": 15,
+      "description": "Maximum number of top videos to score and rank per query ($0.005 per returned video).",
+      "default": 10,
       "minimum": 5,
       "maximum": 40
     },
     "onlyOutliers": {
-      "title": "Return Only Outliers (>= 1.5x Median Velocity)",
+      "title": "Return Only Breakout Outliers (>= 1.5x Niche or Small-Channel Breakout)",
       "type": "boolean",
-      "description": "When true, outputs only videos outperforming the niche median daily view velocity by at least 1.5x.",
-      "default": false
+      "description": "When enabled (recommended), returns only genuine outlier videos outperforming niche median velocity by >= 1.5x or flagged as small-channel breakouts.",
+      "default": true
     }
   },
   "required": ["queries"]

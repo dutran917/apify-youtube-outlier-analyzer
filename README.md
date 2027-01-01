@@ -23,7 +23,7 @@ A 5-year-old video with `250,000 views` (`~137 views/day`) is dead weight, while
 
 For every search query, this Actor:
 1. **Queries YouTube via Dual-Engine Architecture:** Combines YouTube's InnerTube JSON endpoint (`youtubei/v1/search`) + Chrome TLS HTML fallback + built-in EU GDPR consent bypass (`SOCS`/`CONSENT` cookies) + optional Apify Proxy fallback for **99%+ cloud reliability**.
-2. **Calculates Exact `outlierMultiplier`:** Computes `viewsPerDay` for every video, establishes the real-time `nicheMedianViewsPerDay`, and ranks contenders into **`Mega Outlier (5x+)`**, **`Strong Outlier (2.2x+)`**, **`Rising Outlier (1.5x+)`**, or `Baseline`.
+2. **Calculates Dual-Layer `outlierMultiplier` + `channelOutlierMultiplier`:** Computes `viewsPerDay` for every video, establishes both the `nicheMedianViewsPerDay` (across 35 search contenders, strictly filtering 3-minute Shorts via InnerTube `reelWatchEndpoint`) **AND each contender channel's own recent 20-video median (`channelMedianViewsPerDay`)**, flagging **`isSmallChannelBreakout: true`** when a smaller channel (<100k subs) surges `>= 2.5x` above its own recent baseline!
 3. **Extracts Psychological Hook Triggers & Templates:** Tags triggers (`Specific Number / Dollar Anchor`, `Direct Comparison (VS)`, `First-Person Proof / Experiment`, `Loss-Aversion / Warning Hook`, `Timeframe Compression`) and builds a reusable `[AMOUNT]` / `[TIMEFRAME]` / `[YEAR]` title template for your scriptwriting agent.
 
 ---
@@ -32,13 +32,19 @@ For every search query, this Actor:
 
 ```json
 {
-  "query": "ai voiceover youtube automation",
+  "query": "n8n workflow tutorial",
   "outlierTier": "Mega Outlier (5x+)",
   "outlierMultiplier": 15.46,
   "nicheMedianViewsPerDay": 412,
+  "channelMedianViewsPerDay": 185,
+  "channelOutlierMultiplier": 34.44,
+  "channelSubscribers": 14200,
+  "viewsToSubscribersRatio": 4.04,
+  "isSmallChannelBreakout": true,
   "videoId": "k9xQ2mLp8vA",
   "title": "I Replaced a $300/Week Voice Actor With This 10-Minute AI Workflow (2026)",
   "channelName": "Creator Ops Lab",
+  "channelId": "UCx9Q2mLp8vA1234567890",
   "viewCount": 57340,
   "publishedText": "9 days ago",
   "estimatedAgeDays": 9,
@@ -94,8 +100,5 @@ curl -X POST "https://api.apify.com/v2/acts/dutran917~apify-youtube-outlier-anal
 Maintained actively by **Du Trần (`@dutran917`)** — issues reported on the Apify **Issues** tab are resolved within **24 hours**.
 
 ## 🔗 Companion B2B Cloud APIs & Free Tools
-- **[AI-SEO & llms.txt Auditor](https://apify.com/dutran917/apify-geo-llmstxt-auditor)** (`$15.00 / 1k` pages — GEO readiness score & bulk `/llms.txt` generator)
-- **[B2B Email & Ad Pixel Enricher](https://apify.com/dutran917/b2b-website-contact-tech-enricher)** (`$5.00 / 1k` domains — verified emails, socials & missing ad pixels)
-- **[Shopify Price & Catalog Scraper](https://apify.com/dutran917/shopify-product-catalog-price-spy)** (`$1.50 / 1k` products — variant pricing, discounts & stock)
-- **[Sitemap to Markdown RAG Crawler](https://apify.com/dutran917/sitemap-to-markdown-rag-extractor)** (`$3.00 / 1k` pages — clean token-counted LLM Markdown)
-- **[Free YouTube Title CTR & RPM Calculator](https://dutran917.github.io/tools/youtube-roi-calculator/)** • **[Full API Pricing (`/pricing.md`)](https://dutran917.github.io/tools/pricing.md)**
+- **[AI-SEO & llms.txt Auditor](https://apify.com/dutran917/apify-geo-llmstxt-auditor)** (`$4.00 / 1k` pages — GEO readiness score, `docs.*` subdomain probe & bulk `/llms.txt` generator)
+- **[Free n8n Workflow JSON Templates](https://dutran917.github.io/tools/n8n-templates/)** • **[Free YouTube Title CTR & RPM Calculator](https://dutran917.github.io/tools/youtube-roi-calculator/)**
